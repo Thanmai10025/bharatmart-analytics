@@ -1,0 +1,358 @@
+Build a fully interactive single-file HTML sales forecasting dashboard 
+for Indian retail chains. No bundler. Everything in one .html file.
+
+═══════════════════════════════════════════════════════════
+SECTION 1 — TECH STACK
+═══════════════════════════════════════════════════════════
+- Single HTML file (no bundler, no npm)
+- React 18 via CDN: https://esm.sh/react@18 + react-dom@18
+- Tailwind CSS via CDN (Play CDN script tag)
+- Chart.js 4.4.1 via cdnjs
+- All logic in vanilla JS + React hooks (useState, useEffect, useRef)
+- Zero external API calls — all data generated in JavaScript
+- Google Fonts: Syne (headings) + DM Mono (data/numbers)
+
+═══════════════════════════════════════════════════════════
+SECTION 2 — DATASET (simulate realistically)
+═══════════════════════════════════════════════════════════
+Simulate 5 Indian retail chains, 3 years weekly data (156 weeks each),
+starting Jan 2021. Use a seeded random number generator for reproducibility.
+
+Chains and their profiles:
+┌─────────────────────┬────────────┬────────────┬────────────┬────────────┐
+│ Chain               │ Base (₹L)  │ YoY Growth │ Volatility │ PromoSens  │
+├─────────────────────┼────────────┼────────────┼────────────┼────────────┤
+│ Reliance Smart      │ 280        │ +4.8%      │ Low (0.06) │ 1.2×       │
+│ D-Mart              │ 520        │ +7.2%      │ Very Low   │ 0.7× (EDLP)│
+│ Big Bazaar          │ 310        │ -1.2%      │ High (0.11)│ 1.8×       │
+│ Spencer's Retail    │ 140        │ +2.3%      │ Medium     │ 1.1×       │
+│ More Supermarket    │ 95         │ +3.4%      │ Medium     │ 1.4×       │
+└─────────────────────┴────────────┴────────────┴────────────┴────────────┘
+
+Columns per row: store_id, date, week_number, week_of_year, month, year,
+weekly_sales, is_holiday, is_promo, temperature, fuel_price, unemployment
+
+Indian seasonal events (map to week-of-year):
+- Diwali: weeks 42–44 → +55% spike (biggest event)
+- Dussehra: weeks 39–40 → +28% spike  
+- Navratri: weeks 37–38 → +18% spike
+- Eid-ul-Fitr: weeks 13–15 → +22% spike
+- Christmas/NY: weeks 50–52 → +30% spike
+- Summer sale: weeks 22–26 → +12% promo lift
+- Republic Day sale: week 4 → +10%
+- Independence Day: week 33 → +8%
+- Summer lull: weeks 17–21 → -12% dip
+- Post-festival lull: weeks 1–3 → -8% dip
+
+═══════════════════════════════════════════════════════════
+SECTION 3 — APP STRUCTURE
+═══════════════════════════════════════════════════════════
+Layout: Fixed left sidebar (220px) + scrollable main content area
+Dark theme default. CSS variables for all colors.
+Sidebar collapses to 52px icon-only on mobile (≤768px).
+
+Sidebar nav items with SVG icons:
+1. 📊 Data Explorer
+2. 📉 Decomposition  
+3. 🔧 Feature Engineering
+4. 🤖 Models
+5. 🔮 Forecast
+6. ⚖️ Compare Marts   ← KEY TAB for multi-mart comparison
+
+Top bar: App name "BharatMart Analytics" + live badge + date range chip
+
+═══════════════════════════════════════════════════════════
+SECTION 4 — TAB 1: DATA EXPLORER
+═══════════════════════════════════════════════════════════
+Controls row:
+- Mart selector dropdown (All / each individual mart)
+- From week slider (week 1–140, updates label live)
+- To week slider (week 15–156, updates label live)
+
+4 KPI cards (orange/blue/green/purple accent top borders):
+- Avg Weekly Sales (₹L), Peak Week Sales, Overall % Growth, Std Deviation
+
+Charts:
+A) Line chart: Weekly sales for selected mart(s) over filtered range
+   - Each mart gets its own color from a fixed palette
+   - Overlay red dot markers for is_holiday=1 weeks
+   - 12-week moving average dashed overlay
+
+B) Bar chart: Correlation of sales vs [Temperature, Fuel Price,
+   Unemployment, Promotion] — show Pearson r values, color bars
+   red if negative, green if positive
+
+C) Summary stats table (HTML table, striped rows):
+   Columns: Mart | Mean | Median | Std Dev | Min | Max | Peak Week
+   One row per selected mart
+
+═══════════════════════════════════════════════════════════
+SECTION 5 — TAB 2: DECOMPOSITION
+═══════════════════════════════════════════════════════════
+Controls: Mart selector + MA Window (4/8/12/26) + 
+          Seasonality type (Additive / Multiplicative) + Download CSV button
+
+4 KPI cards: Seasonality Strength (0–1) | MA Window | Trend MAE | Peak Week
+
+4 stacked charts (each in its own card, same x-axis labels):
+1. Original series — mart's weekly sales
+2. Trend — centered moving average of selected window width
+3. Seasonal component:
+   - Additive: sales − trend
+   - Multiplicative: sales ÷ trend
+   Bars colored by mart color
+4. Residuals:
+   - Compute mean and std of residuals
+   - Color bars red if |residual| > 2σ (outlier), else mart color
+   - Show count of outliers in subtitle
+
+Seasonality strength formula:
+   strength = 1 − Var(residuals) / (Var(residuals) + Var(seasonal))
+   Label: 0–0.3 = Weak | 0.3–0.6 = Moderate | 0.6–1.0 = Strong
+
+Download CSV: exports columns [week, date, sales, trend, seasonal, residual]
+
+═══════════════════════════════════════════════════════════
+SECTION 6 — TAB 3: FEATURE ENGINEERING
+═══════════════════════════════════════════════════════════
+Controls: Mart selector + "Regenerate" button
+
+4 KPI cards: Active Features / Total | Top Feature (by importance) |
+             Lag Features count | Calendar Features count
+
+Feature importance horizontal bar chart:
+- Only show enabled features, sorted descending by importance
+- Color: green if importance > 0.7, blue if 0.4–0.7, gray if < 0.4
+
+12 Feature toggles (click card to toggle on/off, orange border when on):
+Lag features:      lag_1 (0.82) | lag_4 (0.71) | lag_52 (0.68)
+Rolling features:  rolling_mean_4 (0.77) | rolling_std_4 (0.44)
+Calendar:          week_of_year (0.63) | month (0.55) | 
+                   is_holiday (0.88) | is_promo (0.72)
+External:          temperature (0.31) | fuel_price (0.22) | unemployment (0.19)
+
+Feature preview table (last 10 rows of selected mart's data):
+Columns: Week | Sales | lag_1 | lag_4 | rolling_mean_4 | 
+         WoY | Month | Holiday | Promo
+
+═══════════════════════════════════════════════════════════
+SECTION 7 — TAB 4: MODELS
+═══════════════════════════════════════════════════════════
+Controls: Mart selector + "▶ Train All Models" button
+
+4 KPI cards: Best Model name | Best R² | Best MAPE | 
+             Improvement over Naïve (% MAE reduction)
+
+Left card — Holt-Winters ETS:
+  Three range sliders with live value display:
+  - Alpha (α): 0.05–0.95, step 0.05, default 0.40
+  - Beta  (β): 0.01–0.50, step 0.01, default 0.10
+  - Gamma (γ): 0.05–0.95, step 0.05, default 0.60
+  Comment in code: α controls level smoothing, β trend, γ seasonality
+
+Right card — SARIMA parameters:
+  Six dropdowns: p (0–2) | d (0–2) | q (0–2) | P (0–1) | D (0–1) | Q (0–1)
+  Subtitle: "Seasonal period = 52 weeks"
+  Comment in code: ARIMA(p,d,q)(P,D,Q)_52 approximation
+
+Model fit chart (line chart, 12-week hold-out test set):
+  Datasets: Actual (gray) | Holt-Winters (blue, dashed) |
+            SARIMA (green, dashed) | Linear+Fourier (orange, dashed) |
+            Naïve (purple, dashed)
+
+Metrics table (4 rows × 5 cols):
+  Model | MAE (₹L) | RMSE | MAPE (%) | R²
+  Best row highlighted with green badge + star ★
+  Worst row (Naïve) with red badge
+
+ACF chart (bar chart, lags 1–20):
+  - Red bars if |ACF| > 1.96/√n (significant), else blue
+  - Dashed confidence bound lines at ±1.96/√n
+  Comment: Ljung-Box test approximation — red bars = autocorrelation present
+
+═══════════════════════════════════════════════════════════
+SECTION 8 — TAB 5: FORECAST
+═══════════════════════════════════════════════════════════
+Controls row 1:
+  Mart selector | Model selector (★ best auto-highlighted) | 
+  Horizon (4 / 8 / 12 / 26 weeks)
+
+Controls row 2 — Scenario toggles (custom toggle switch UI):
+  🎉 Festival/Holiday Boost (+15%)
+  🏷 Promotion Active (+8%)
+  📉 Economic Slowdown (−10%)
+  + "⬇ Export CSV" button
+
+4 KPI cards: Avg Forecast/Week | Total (₹L over horizon) | 
+             Peak Forecast Week | Scenario Multiplier (×)
+
+Forecast chart:
+  - Show last 16 weeks historical (solid blue line)
+  - Vertical dashed separator between historical and forecast
+  - Point forecast line (orange dashed)
+  - 80% PI shaded band (orange, 0.25 alpha)
+  - 95% PI shaded band (orange, 0.10 alpha)
+  - Tooltip on hover shows: week, forecast, lower/upper bounds
+
+Weekly forecast table (scrollable, max 300px height):
+  Columns: Week | Forecast (₹L) | 80% Lower | 80% Upper | 
+           95% Lower | 95% Upper | Signal (↑/↓ badge vs prev week)
+
+Export CSV: downloads table as forecast.csv
+
+═══════════════════════════════════════════════════════════
+SECTION 9 — TAB 6: COMPARE MARTS ← MAIN DIFFERENTIATOR
+═══════════════════════════════════════════════════════════
+Controls: 
+  Mart A dropdown | Mart B dropdown | Mart C dropdown (optional, "— None —")
+
+4 KPI cards (auto-update on selection):
+  Highest Avg Sales winner | Fastest YoY Growth winner |
+  Count of marts compared | Promotion Leader (most sensitive)
+
+Chart 1 — Sales Trend Comparison (line chart, all 156 weeks):
+  One line per selected mart, each in its own color
+  Legend with mart names and colored swatches
+  Tooltip: show all selected mart values on hover
+
+Chart 2 (2-col grid) — YoY Growth Rate (grouped bar chart):
+  X-axis: years 2022, 2023, 2024
+  One bar group per year, one bar per mart
+  Show % growth values, color bars by mart
+
+Chart 3 (2-col grid) — Festival/Holiday Impact (bar chart):
+  X-axis: selected mart names
+  Y-axis: % sales lift during holiday weeks vs normal weeks
+  Label each bar with the % value
+
+Chart 4 — Promotion Sensitivity (grouped bar chart):
+  For each selected mart: two bars — Promo weeks avg vs Non-promo weeks avg
+  Bars colored solid vs translucent of same mart color
+
+Auto-generated Insights panel (orange-bordered card, bottom):
+  Generate 6 insight strings dynamically from the data:
+  - Which mart leads in revenue and by how much %
+  - Which mart has fastest growth and the rate
+  - Which mart benefits most from festivals and the lift %
+  - Which mart is most promo-sensitive and sensitivity score
+  - Model accuracy comparison (HW vs SARIMA, % MAE difference)
+  - Residual autocorrelation status
+  Each insight is a card with info icon + text
+  "↻ Refresh" button re-renders with animation
+
+═══════════════════════════════════════════════════════════
+SECTION 10 — DESIGN SYSTEM
+═══════════════════════════════════════════════════════════
+CSS Variables (define in :root):
+  --bg: #0a0c10        (page background)
+  --bg2: #111318       (sidebar, cards)
+  --bg3: #181c23       (input backgrounds)
+  --border: rgba(255,255,255,0.07)
+  --border2: rgba(255,255,255,0.13)
+  --text: #e8eaf0
+  --text2: #8b90a0
+  --text3: #555a6b
+  --accent: #f97316    (orange — primary CTA)
+  --blue: #3b82f6
+  --green: #22c55e
+  --red: #ef4444
+  --purple: #a855f7
+  --teal: #14b8a6
+
+Mart color palette (fixed, consistent across all charts):
+  Reliance Smart → #3b82f6  (blue)
+  D-Mart         → #22c55e  (green)
+  Big Bazaar     → #f97316  (orange)
+  Spencer's      → #a855f7  (purple)
+  More           → #14b8a6  (teal)
+
+Typography:
+  Headings/KPI values: font-family Syne, weight 700-800
+  All numbers/data: font-family DM Mono, weight 400
+  
+Component patterns:
+  - Cards: bg2, 1px border (--border), border-radius 10px, padding 18px
+  - KPI cards: colored 2px top border (orange/blue/green/purple)
+  - Badges: small pill, color-matched bg at 15% opacity + matching text
+  - Buttons: bg3 bg, border2 border, hover → accent border + text
+  - Primary button: accent bg, white text
+  - Sliders: styled range inputs in accent color
+  - Toggle switches: custom CSS, 28×15px track, 11px thumb
+
+Chart defaults (apply to every Chart.js instance):
+  background: transparent
+  grid lines: rgba(255,255,255,0.05)
+  tick color: #555a6b
+  font size: 9-10px
+  animation: false (for instant re-render on param change)
+  tooltip: dark bg (#181c23), border (#333), padding 10px
+
+═══════════════════════════════════════════════════════════
+SECTION 11 — CODE ARCHITECTURE
+═══════════════════════════════════════════════════════════
+Organize into clearly commented sections:
+
+// ═══ DATA GENERATION ════════════════════
+function seededRand(seed) { ... }   // LCG random, reproducible
+function genMartData(mart) { ... }  // returns array of 156 row objects
+const ALL_DATA = MARTS.map(genMartData);
+
+// ═══ MATH / STATS HELPERS ═══════════════
+function movingAvg(arr, window) { ... }
+function statsOf(arr) { ... }       // returns {mean, median, std, min, max}
+function pearsonCorr(a, b) { ... }
+function calcMetrics(actual, pred) { ... } // MAE, RMSE, MAPE, R²
+
+// ═══ FORECASTING MODELS ═════════════════
+// Holt-Winters ETS: triple exponential smoothing
+// L_t = α(y_t/S_{t-m}) + (1-α)(L_{t-1}+T_{t-1})
+// T_t = β(L_t - L_{t-1}) + (1-β)T_{t-1}
+// S_t = γ(y_t/L_t) + (1-γ)S_{t-m}
+function hwForecast(sales, alpha, beta, gamma, period, h) { ... }
+
+// SARIMA approximation (AR + seasonal AR)
+// ŷ_t = φ_1·y_{t-1} + Φ_1·y_{t-52} + ε_t  (simplified)
+function sarimaFit(sales, p, d, q) { ... }
+
+// Linear + Fourier: ŷ_t = a + bt + Σ[A_k·sin(2πkt/52) + B_k·cos(2πkt/52)]
+function linearFourier(sales, h) { ... }
+
+// ═══ CHART HELPERS ══════════════════════
+const CHART_REGISTRY = {};          // track all Chart instances
+function destroyChart(id) { ... }   // destroy before re-creating
+function mkChart(id, config) { ... } // create + register
+
+// ═══ TAB RENDERERS ══════════════════════
+function renderExplorer() { ... }
+function renderDecomp() { ... }
+function renderFeatures() { ... }
+function renderModels() { ... }
+function renderForecast() { ... }
+function renderCompare() { ... }
+
+// ═══ INIT ════════════════════════════════
+renderExplorer();  // render default tab on load
+
+═══════════════════════════════════════════════════════════
+SECTION 12 — RESPONSIVE RULES
+═══════════════════════════════════════════════════════════
+≤768px breakpoint:
+  - Sidebar width: 52px (icon-only, hide all text labels)
+  - KPI grid: 2 columns instead of 4
+  - Two-column chart grids: collapse to 1 column
+  - Feature toggle grid: 2 columns
+  - Table: horizontal scroll
+
+═══════════════════════════════════════════════════════════
+SECTION 13 — QUALITY RULES
+═══════════════════════════════════════════════════════════
+✅ Every tab must be fully functional on load — no placeholders
+✅ All chart canvases must be destroyed before re-creation
+✅ Sliders must update chart in real-time (oninput, not onchange)
+✅ CSV downloads must work via data URI (no server needed)
+✅ Mart color palette must be consistent across ALL tabs and charts
+✅ All ₹ values displayed in Lakhs (L) with 1 decimal place
+✅ Date labels formatted as "W{n}" (e.g. W1, W52, W104)
+✅ Tooltip must filter to only show meaningful series (not PI bands)
+✅ No console errors on load
+✅ File must be self-contained — open in browser, works instantly
